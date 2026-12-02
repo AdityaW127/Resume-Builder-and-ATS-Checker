@@ -1,0 +1,239 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────
+// CORE — minimal, since no existing Module 1 "users" table was
+// provided. If Module 1 exists elsewhere, replace this model with
+// the real one and update every relation below to match it.
+// ─────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  resumes    Resume[]
+  atsReports AtsReport[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESUME BUILDER
+// ─────────────────────────────────────────────────────────────
+
+enum ResumeStatus {
+  DRAFT
+  COMPLETE
+  ARCHIVED
+}
+
+model Resume {
+  id         String       @id @default(uuid())
+  userId     String       @map("user_id")
+  title      String
+  templateId String?      @map("template_id")
+  status     ResumeStatus @default(DRAFT)
+
+  // Personal Information (structured columns - the spec lists this section but has no table for it)
+  fullName    String? @map("full_name")
+  email       String?
+  phone       String?
+  location    String?
+  linkedinUrl String? @map("linkedin_url")
+  githubUrl   String? @map("github_url")
+  summary     String?
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  education       ResumeEducation[]
+  experience      ResumeExperience[]
+  projects        ResumeProject[]
+  skills          ResumeSkill[]
+  certifications  ResumeCertification[]
+  versions        ResumeVersion[]
+  atsReports      AtsReport[]
+
+  @@index([userId])
+  @@map("resumes")
+}
+
+model ResumeEducation {
+  id           String   @id @default(uuid())
+  resumeId     String   @map("resume_id")
+  institution  String
+  degree       String
+  field        String?
+  startDate    DateTime? @map("start_date")
+  endDate      DateTime? @map("end_date")
+  description  String?
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_education")
+}
+
+model ResumeExperience {
+  id           String    @id @default(uuid())
+  resumeId     String    @map("resume_id")
+  company      String
+  position     String
+  location     String?
+  startDate    DateTime? @map("start_date")
+  endDate      DateTime? @map("end_date")
+  isCurrent    Boolean   @default(false) @map("is_current")
+  description  String?
+  displayOrder Int       @default(0) @map("display_order")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_experience")
+}
+
+model ResumeProject {
+  id           String   @id @default(uuid())
+  resumeId     String   @map("resume_id")
+  name         String
+  description  String?
+  technologies String?
+  projectUrl   String?  @map("project_url")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_projects")
+}
+
+enum SkillType {
+  TECHNICAL
+  SOFT
+  LANGUAGE
+  TOOL
+  OTHER
+}
+
+model ResumeSkill {
+  id           String    @id @default(uuid())
+  resumeId     String    @map("resume_id")
+  skillName    String    @map("skill_name")
+  skillType    SkillType @default(TECHNICAL) @map("skill_type")
+  displayOrder Int       @default(0) @map("display_order")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_skills")
+}
+
+model ResumeCertification {
+  id            String    @id @default(uuid())
+  resumeId      String    @map("resume_id")
+  name          String
+  issuer        String?
+  issueDate     DateTime? @map("issue_date")
+  credentialUrl String?   @map("credential_url")
+  displayOrder  Int       @default(0) @map("display_order")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@index([resumeId])
+  @@map("resume_certifications")
+}
+
+model ResumeVersion {
+  id            String   @id @default(uuid())
+  resumeId      String   @map("resume_id")
+  versionNumber Int      @map("version_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  resume Resume @relation(fields: [resumeId], references: [id], onDelete: Cascade)
+
+  @@unique([resumeId, versionNumber])
+  @@index([resumeId])
+  @@map("resume_versions")
+}
+
+// ─────────────────────────────────────────────────────────────
+// ATS CHECKER
+// ─────────────────────────────────────────────────────────────
+
+model AtsReport {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  resumeId       String?  @map("resume_id") // nullable: supports Flow A (raw upload, no saved Resume)
+  jobDescription String   @map("job_description")
+  score          Int
+  sourceType     String   @default("UPLOAD") @map("source_type") // "UPLOAD" | "BUILDER"
+  sourceName     String?  @map("source_name")                    // uploaded file name or resume title
+  resumeVersion  Int?     @map("resume_version")                 // latest version number of the resume when checked (builder only)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume   Resume?             @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  sections AtsReportSection[]
+  suggestions AtsSuggestion[]
+
+  @@index([userId])
+  @@index([resumeId])
+  @@map("ats_reports")
+}
+
+model AtsReportSection {
+  id        String @id @default(uuid())
+  reportId  String @map("report_id")
+  category  String // e.g. "keyword_match", "section_completeness", "skills_match", "experience_quality", "formatting", "education"
+  score     Int
+  maxScore  Int    @map("max_score")
+  status    String // e.g. "pass", "warning", "fail"
+  details   Json?  // per-category analysis detail (matched/missing keywords, detected sections, ...)
+
+  report AtsReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("ats_report_sections")
+}
+
+enum SuggestionSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model AtsSuggestion {
+  id       String             @id @default(uuid())
+  reportId String             @map("report_id")
+  category String
+  message  String
+  severity SuggestionSeverity @default(INFO)
+
+  report AtsReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("ats_suggestions")
+}
